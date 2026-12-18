@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="km" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Microfinance SOC — Real-time Attack & Defend Monitor (HQ + Branch 2)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, Noto Sans Khmer, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Khmer', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            soc: {
+              bg: '#080d1a',
+              panel: '#0f172a',
+              card: '#131c31',
+              border: '#1e293b',
+              cyan: '#06b6d4',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              red: '#ef4444',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #080d1a;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    /* Subtle SOC grid background */
+    .soc-grid {
+      background-image:
+        linear-gradient(to right, rgba(30, 41, 59, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.35) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #080d1a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* SVG Line Animations */
+    @keyframes flowDash {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .line-normal {
+      stroke: #10b981;
+      stroke-width: 2;
+      stroke-dasharray: 6 6;
+      opacity: 0.45;
+      animation: flowDash 1.4s linear infinite;
+    }
+    .line-telemetry {
+      stroke: #06b6d4;
+      stroke-width: 1.5;
+      stroke-dasharray: 4 5;
+      opacity: 0.45;
+      animation: flowDash 2s linear infinite;
+    }
+    .line-attack {
+      stroke: #ef4444;
+      stroke-width: 4;
+      stroke-dasharray: 8 4;
+      opacity: 1;
+      filter: drop-shadow(0 0 7px rgba(239, 68, 68, 0.95));
+      animation: flowDash 0.32s linear infinite;
+    }
+    @keyframes flowDashReverse {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 24; }
+    }
+    .line-attack-reverse {
+      stroke: #ef4444;
+      stroke-width: 4;
+      stroke-dasharray: 8 4;
+      opacity: 1;
+      filter: drop-shadow(0 0 7px rgba(239, 68, 68, 0.95));
+      animation: flowDashReverse 0.32s linear infinite;
+    }
+    .line-stopped {
+      stroke: #475569;
+      stroke-width: 2;
+      stroke-dasharray: 4 4;
+      opacity: 0.35;
+    }
+
+    /* Pulsing alerts */
+    @keyframes pulseRedBox {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+      50% { box-shadow: 0 0 18px 4px rgba(239, 68, 68, 0.4); }
+    }
+    .pulse-red { animation: pulseRedBox 1.2s ease-in-out infinite; }
+
+    @keyframes svgPulseRed {
+      0%, 100% { filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.8)); }
+      50% { filter: drop-shadow(0 0 14px rgba(239, 68, 68, 1)); }
+    }
+    .node-attack { animation: svgPulseRed 0.85s ease-in-out infinite; }
+    .node-blocked { filter: drop-shadow(0 0 12px rgba(6, 182, 212, 0.95)); }
+
+    .node-group { cursor: pointer; }
+    .node-group:hover rect.node-box {
+      stroke: #38bdf8;
+      stroke-width: 2.3;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans soc-grid">
+
+  <!-- ===================================================================== -->
+  <!-- 1. TOP CONTROL BAR                                                    -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 bg-soc-panel/95 backdrop-blur border-b border-soc-border px-3 sm:px-5 py-3 shadow-xl">
+    <div class="max-w-[1600px] mx-auto flex flex-col gap-3">
+      <!-- Row 1: Title, Auto-Defend Toggle, Global Status -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-emerald-500/20 border border-cyan-500/40 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-sm sm:text-lg font-bold text-white flex items-center gap-2 flex-wrap">
+              Microfinance SOC — Real-time Attack & Defend Monitor
+              <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700">HQ + Branch 2</span>
+            </h1>
+            <p class="text-[11px] sm:text-xs text-slate-400">
+              ប្រព័ន្ធតាមដានផ្លូវវាយប្រហារ (ពីណា ➜ ទៅណា) និងចំណុចទប់ស្កាត់កាត់ផ្តាច់ (Blocked At)
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <!-- Auto-Defend Toggle -->
+          <label class="flex items-center gap-2 cursor-pointer bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-lg select-none hover:border-cyan-500/60 transition">
+            <span class="text-xs font-medium text-slate-200">Auto-Defend <span class="text-[10px] font-mono text-cyan-400">(IPS/WAF/DLP/PAM)</span></span>
+            <input id="autoDefendToggle" type="checkbox" checked class="sr-only peer">
+            <div class="relative w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+
+          <!-- Global Status Badge -->
+          <div id="globalStatusBadge" class="flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/40">
+            <span id="globalStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]"></span>
+            <span id="globalStatusText">NORMAL</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Attack Simulation & Manual Cut-off Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+        <!-- 4 Attack Buttons -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-rose-400 mr-1">Simulate Attack:</span>
+          <button onclick="triggerAttack('ddos')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 transition flex items-center gap-1.5 active:scale-95">
+            ⚡ DDoS / Port Scan
+          </button>
+          <button onclick="triggerAttack('sqli')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 transition flex items-center gap-1.5 active:scale-95">
+            💉 SQL Injection
+          </button>
+          <button onclick="triggerAttack('branch_db')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 transition flex items-center gap-1.5 active:scale-95">
+            🔓 Branch 2 DB Intrusion
+          </button>
+          <button onclick="triggerAttack('dlp')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 transition flex items-center gap-1.5 active:scale-95">
+            📤 DLP Data Leak
+          </button>
+        </div>
+
+        <!-- Manual Cut-off Buttons -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-cyan-400 mr-1">Manual Cut-off:</span>
+          <button onclick="manualDefend('fortigate')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-cyan-600/30 text-slate-200 border border-slate-700 hover:border-cyan-500/50 transition active:scale-95">
+            Block IP
+          </button>
+          <button onclick="manualDefend('core_switch')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-cyan-600/30 text-slate-200 border border-slate-700 hover:border-cyan-500/50 transition active:scale-95">
+            Isolate VLAN/Port
+          </button>
+          <button onclick="manualDefend('vpn')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-cyan-600/30 text-slate-200 border border-slate-700 hover:border-cyan-500/50 transition active:scale-95">
+            Cut-off IPsec VPN
+          </button>
+          <button onclick="manualDefend('pam')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-cyan-600/30 text-slate-200 border border-slate-700 hover:border-cyan-500/50 transition active:scale-95">
+            Kill DB Session
+          </button>
+          <button onclick="resetNetwork()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition active:scale-95 ml-1">
+            ↻ Reset Network
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WRAPPER -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4 flex flex-col gap-4">
+
+    <!-- ===================================================================== -->
+    <!-- 2. PROMINENT LIVE ATTACK PATH & DEFEND BANNER (3-BOX FLOW)            -->
+    <!-- ===================================================================== -->
+    <section id="attackPathBanner" class="bg-soc-panel border border-soc-border rounded-2xl p-3 sm:p-4 shadow-xl">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-stretch">
+        <!-- Box 1: Source (ពីណា) -->
+        <div id="bannerBoxSource" class="rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 flex flex-col justify-between transition-all">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-xs font-bold text-rose-400">🔴 វាយប្រហារពីណា? (Source)</span>
+            <span id="bannerSourceBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">STANDBY</span>
+          </div>
+          <div id="bannerSourceText" class="text-sm font-semibold text-white">មិនទាន់មានការវាយប្រហារ</div>
+          <div id="bannerSourceIp" class="text-[11px] font-mono text-slate-400 mt-1">SRC IP / Device: —</div>
+        </div>
+
+        <!-- Box 2: Target & Path (ទៅណា) -->
+        <div id="bannerBoxTarget" class="rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 flex flex-col justify-between transition-all">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-xs font-bold text-amber-400">➡️ ទៅណា? (Target & Path)</span>
+            <span id="bannerPathBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">NORMAL</span>
+          </div>
+          <div id="bannerTargetText" class="text-sm font-semibold text-white">ប្រព័ន្ធដំណើរការធម្មតា</div>
+          <div id="bannerPathSteps" class="text-[11px] font-mono text-slate-400 mt-1 leading-relaxed">HQ ↔ IPsec VPN ↔ Branch 2</div>
+        </div>
+
+        <!-- Box 3: Blocked At (ទប់ស្កាត់នៅកន្លែងណា) -->
+        <div id="bannerBoxDefend" class="rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 flex flex-col justify-between transition-all">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-xs font-bold text-cyan-400">🛡️ ទប់ស្កាត់នៅកន្លែងណា? (Blocked At)</span>
+            <span id="bannerDefendBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/40">PROTECTED</span>
+          </div>
+          <div id="bannerDefendDevice" class="text-sm font-semibold text-emerald-300">ឧបករណ៍សុវត្ថិភាពទាំងអស់កំពុងយាមកាម</div>
+          <div id="bannerDefendAction" class="text-[11px] font-mono text-slate-400 mt-1">ACTION: Ready (IPS / WAF / DLP / PAM)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 3. INTERACTIVE SVG TOPOLOGY MAP                                       -->
+    <!-- ===================================================================== -->
+    <section class="bg-soc-panel border border-soc-border rounded-2xl p-3 sm:p-4 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-3 border-b border-slate-800/80">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+          <h2 class="text-sm font-bold text-white">Live Network Topology Map <span class="text-xs font-normal text-slate-400">(ចុចលើឧបករណ៍ណាមួយដើម្បីមើលព័ត៌មានលម្អិត)</span></h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 bg-emerald-400 inline-block"></span> Normal Traffic</span>
+          <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 bg-cyan-400 inline-block"></span> Monitoring Telemetry</span>
+          <span class="flex items-center gap-1.5"><span class="w-4 h-1 bg-rose-500 inline-block rounded"></span> Active Attack Path</span>
+          <span class="flex items-center gap-1.5"><span class="text-cyan-300 font-bold">🛡️ BLOCKED</span> Cut-off Point</span>
+        </div>
+      </div>
+
+      <div class="relative w-full overflow-x-auto rounded-xl bg-[#070c18] border border-slate-800">
+        <svg id="topologySvg" viewBox="0 0 1100 580" class="w-full h-auto min-w-[820px] select-none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="glowRed" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.5" result="blur"/>
+              <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+            </filter>
+            <filter id="glowCyan" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3" result="blur"/>
+              <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+            </filter>
+            <!-- Directional Arrowhead Markers for unmistakable attack flow -->
+            <marker id="arrowRed" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#ef4444" filter="url(#glowRed)"/>
+            </marker>
+            <marker id="arrowOrange" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#f97316"/>
+            </marker>
+          </defs>
+
+          <!-- ZONE CONTAINERS -->
+          <!-- Headquarters (HQ) -->
+          <rect x="18" y="76" width="1064" height="314" rx="14" fill="#0f172a" fill-opacity="0.55" stroke="#1e3a5f" stroke-width="1.5"/>
+          <rect x="18" y="76" width="180" height="26" rx="13" fill="#1e3a5f" fill-opacity="0.7"/>
+          <text x="34" y="93" fill="#93c5fd" font-size="11" font-weight="700">HEADQUARTERS (HQ)</text>
+
+          <!-- Security Monitoring Layer -->
+          <rect x="34" y="128" width="334" height="244" rx="10" fill="#064e3b" fill-opacity="0.14" stroke="#10b981" stroke-width="1" stroke-dasharray="4 3"/>
+          <text x="48" y="147" fill="#34d399" font-size="10.5" font-weight="600">Security Monitoring Layer</text>
+
+          <!-- User Networks (VLAN) -->
+          <rect x="660" y="98" width="406" height="90" rx="10" fill="#1e293b" fill-opacity="0.45" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 3"/>
+          <text x="674" y="116" fill="#7dd3fc" font-size="10.5" font-weight="600">User Networks (VLAN: HR, Finance, Loan Officer, Mgmt)</text>
+
+          <!-- DMZ Zone -->
+          <rect x="660" y="200" width="406" height="82" rx="10" fill="#3b0764" fill-opacity="0.22" stroke="#a855f7" stroke-width="1" stroke-dasharray="4 3"/>
+          <text x="674" y="218" fill="#d8b4fe" font-size="10.5" font-weight="600">DMZ Zone (Public Web Services)</text>
+
+          <!-- Database Zone -->
+          <rect x="660" y="294" width="406" height="80" rx="10" fill="#422006" fill-opacity="0.25" stroke="#f59e0b" stroke-width="1" stroke-dasharray="4 3"/>
+          <text x="674" y="312" fill="#fcd34d" font-size="10.5" font-weight="600">Database Zone (PostgreSQL)</text>
+
+          <!-- Branch 2 Zone -->
+          <rect x="18" y="432" width="1064" height="128" rx="14" fill="#0f172a" fill-opacity="0.55" stroke="#1e3a5f" stroke-width="1.5"/>
+          <rect x="18" y="432" width="118" height="24" rx="12" fill="#1e3a5f" fill-opacity="0.7"/>
+          <text x="34" y="448" fill="#93c5fd" font-size="11" font-weight="700">BRANCH 2</text>
+
+          <!-- Branch Security Monitoring -->
+          <rect x="734" y="452" width="332" height="90" rx="10" fill="#064e3b" fill-opacity="0.14" stroke="#10b981" stroke-width="1" stroke-dasharray="4 3"/>
+          <text x="748" y="470" fill="#34d399" font-size="10.5" font-weight="600">Branch Security Monitoring</text>
+
+          <!-- LINKS LAYER -->
+          <g id="linksLayer">
+            <path id="link-attacker-isp1" d="M 465 38 L 385 38" class="line-normal" fill="none"/>
+            <path id="link-attacker-isp2" d="M 615 38 L 695 38" class="line-normal" fill="none"/>
+            <path id="link-isp1-fg" d="M 385 56 L 385 112 L 470 112" class="line-normal" fill="none"/>
+            <path id="link-isp2-fg" d="M 695 56 L 695 86 L 635 86 L 635 112 L 608 112" class="line-normal" fill="none"/>
+            <path id="link-fg-core" d="M 539 144 L 539 204" class="line-normal" fill="none"/>
+            <path id="link-core-mon" d="M 470 234 L 368 234" class="line-telemetry" fill="none"/>
+            <path id="link-core-vlan" d="M 608 218 L 632 218 L 632 150 L 678 150" class="line-normal" fill="none"/>
+            <path id="link-vlan-dlp" d="M 838 150 L 872 150" class="line-normal" fill="none"/>
+            <path id="link-dlp-internet" d="M 956 125 L 956 38 L 615 38" class="line-telemetry" fill="none"/>
+            <path id="link-core-waf" d="M 608 235 L 678 235" class="line-normal" fill="none"/>
+            <path id="link-waf-web" d="M 834 246 L 882 246" class="line-normal" fill="none"/>
+            <path id="link-core-db" d="M 608 252 L 632 252 L 632 342 L 678 342" class="line-normal" fill="none"/>
+            <!-- Upward flow paths from Branch 2 -> IPsec VPN -> Core L3 Switch -->
+            <path id="link-core-vpn" d="M 539 374 L 539 264" class="line-normal" fill="none"/>
+            <path id="link-vpn-bfw" d="M 128 468 L 128 398 L 448 398" class="line-normal" fill="none"/>
+            <path id="link-bfw-bsw" d="M 266 496 L 192 496" class="line-normal" fill="none"/>
+            <path id="link-bsw-buser" d="M 474 496 L 398 496" class="line-normal" fill="none"/>
+            <path id="link-buser-bmon" d="M 664 496 L 734 496" class="line-telemetry" fill="none"/>
+          </g>
+
+          <!-- ANIMATED MOVING PACKETS -->
+          <g id="packetsLayer"></g>
+
+          <!-- NODES LAYER -->
+          <!-- Internet / Attacker -->
+          <g class="node-group" data-node="internet" onclick="inspectNode('internet')">
+            <rect class="node-box" x="465" y="14" width="150" height="46" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="540" y="34" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">🌐 Internet / Cloud</text>
+            <text x="540" y="49" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-family="JetBrains Mono">External / Attacker</text>
+          </g>
+
+          <!-- ISP 1 & ISP 2 -->
+          <g class="node-group" data-node="isp1" onclick="inspectNode('isp1')">
+            <rect class="node-box" x="296" y="18" width="90" height="38" rx="8" fill="#131c31" stroke="#475569" stroke-width="1.5"/>
+            <text x="341" y="41" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">ISP 1</text>
+          </g>
+          <g class="node-group" data-node="isp2" onclick="inspectNode('isp2')">
+            <rect class="node-box" x="694" y="18" width="90" height="38" rx="8" fill="#131c31" stroke="#475569" stroke-width="1.5"/>
+            <text x="739" y="41" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">ISP 2</text>
+          </g>
+
+          <!-- FortiGate NGFW -->
+          <g class="node-group" data-node="fortigate" onclick="inspectNode('fortigate')">
+            <rect class="node-box" x="470" y="92" width="138" height="52" rx="10" fill="#1e1b2e" stroke="#f97316" stroke-width="1.8"/>
+            <text x="539" y="114" text-anchor="middle" fill="#fdba74" font-size="11.5" font-weight="700">🧱 NGFW Firewall</text>
+            <text x="539" y="130" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="JetBrains Mono">FortiGate (HQ)</text>
+          </g>
+
+          <!-- Core L3 Switch -->
+          <g class="node-group" data-node="core_switch" onclick="inspectNode('core_switch')">
+            <rect class="node-box" x="470" y="204" width="138" height="60" rx="10" fill="#0f2942" stroke="#06b6d4" stroke-width="1.8"/>
+            <text x="539" y="229" text-anchor="middle" fill="#67e8f9" font-size="11.5" font-weight="700">🔀 Core L3 Switch</text>
+            <text x="539" y="246" text-anchor="middle" fill="#cbd5e1" font-size="9.2" font-family="JetBrains Mono">VLAN Routing & SPAN</text>
+          </g>
+
+          <!-- Security Monitoring Layer Nodes -->
+          <g class="node-group" data-node="snort" onclick="inspectNode('snort')">
+            <rect class="node-box" x="46" y="160" width="96" height="48" rx="8" fill="#131c31" stroke="#ef4444" stroke-width="1.2"/>
+            <text x="94" y="180" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="700">Snort</text>
+            <text x="94" y="195" text-anchor="middle" fill="#94a3b8" font-size="8.8">IDS / IPS</text>
+          </g>
+          <g class="node-group" data-node="zeek" onclick="inspectNode('zeek')">
+            <rect class="node-box" x="152" y="160" width="96" height="48" rx="8" fill="#131c31" stroke="#06b6d4" stroke-width="1.2"/>
+            <text x="200" y="180" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="700">Zeek</text>
+            <text x="200" y="195" text-anchor="middle" fill="#94a3b8" font-size="8.8">NDR</text>
+          </g>
+          <g class="node-group" data-node="waf_mon" onclick="inspectNode('waf')">
+            <rect class="node-box" x="258" y="160" width="96" height="48" rx="8" fill="#131c31" stroke="#a855f7" stroke-width="1.2"/>
+            <text x="306" y="180" text-anchor="middle" fill="#d8b4fe" font-size="10" font-weight="700">ModSecurity</text>
+            <text x="306" y="195" text-anchor="middle" fill="#94a3b8" font-size="8.8">WAF</text>
+          </g>
+          <g class="node-group" data-node="pam" onclick="inspectNode('pam')">
+            <rect class="node-box" x="96" y="218" width="102" height="44" rx="8" fill="#131c31" stroke="#a855f7" stroke-width="1.2"/>
+            <text x="147" y="236" text-anchor="middle" fill="#d8b4fe" font-size="10" font-weight="700">Teleport PAM</text>
+            <text x="147" y="251" text-anchor="middle" fill="#94a3b8" font-size="8.5">Admin Access</text>
+          </g>
+          <g class="node-group" data-node="pgaudit_mon" onclick="inspectNode('pgaudit')">
+            <rect class="node-box" x="208" y="218" width="102" height="44" rx="8" fill="#131c31" stroke="#10b981" stroke-width="1.2"/>
+            <text x="259" y="236" text-anchor="middle" fill="#6ee7b7" font-size="10" font-weight="700">pgAudit DAM</text>
+            <text x="259" y="251" text-anchor="middle" fill="#94a3b8" font-size="8.5">DB Audit</text>
+          </g>
+
+          <!-- Central SIEM -->
+          <g class="node-group" data-node="siem" onclick="inspectNode('siem')">
+            <rect class="node-box" x="72" y="280" width="256" height="72" rx="10" fill="#0c243c" stroke="#10b981" stroke-width="1.8"/>
+            <text x="200" y="310" text-anchor="middle" fill="#6ee7b7" font-size="12" font-weight="700">📊 Security Dashboard / SIEM</text>
+            <text x="200" y="329" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="JetBrains Mono">Central Monitoring & Alerts</text>
+          </g>
+
+          <!-- User Networks (VLANs) & DLP Agents -->
+          <g class="node-group" data-node="vlan_users" onclick="inspectNode('vlan_users')">
+            <rect class="node-box" x="678" y="126" width="160" height="48" rx="8" fill="#131c31" stroke="#38bdf8" stroke-width="1.4"/>
+            <text x="758" y="146" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-weight="600">👥 User VLANs</text>
+            <text x="758" y="161" text-anchor="middle" fill="#94a3b8" font-size="8.8">HR • Finance • Loan Officer</text>
+          </g>
+          <g class="node-group" data-node="dlp" onclick="inspectNode('dlp')">
+            <rect class="node-box" x="872" y="126" width="168" height="48" rx="8" fill="#131c31" stroke="#06b6d4" stroke-width="1.5"/>
+            <text x="956" y="146" text-anchor="middle" fill="#67e8f9" font-size="10.5" font-weight="700">🛡️ DLP Agents</text>
+            <text x="956" y="161" text-anchor="middle" fill="#94a3b8" font-size="8.8">Endpoints Protection</text>
+          </g>
+
+          <!-- DMZ Zone -->
+          <g class="node-group" data-node="waf" onclick="inspectNode('waf')">
+            <rect class="node-box" x="678" y="224" width="156" height="46" rx="8" fill="#1e1b3a" stroke="#a855f7" stroke-width="1.6"/>
+            <text x="756" y="244" text-anchor="middle" fill="#d8b4fe" font-size="10.5" font-weight="700">🛡️ WAF (ModSecurity)</text>
+            <text x="756" y="259" text-anchor="middle" fill="#94a3b8" font-size="8.8">Web App Firewall</text>
+          </g>
+          <g class="node-group" data-node="web_server" onclick="inspectNode('web_server')">
+            <rect class="node-box" x="882" y="224" width="158" height="46" rx="8" fill="#131c31" stroke="#64748b" stroke-width="1.4"/>
+            <text x="961" y="244" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-weight="600">🖥️ Web Server</text>
+            <text x="961" y="259" text-anchor="middle" fill="#94a3b8" font-size="8.8">Banking Web Portal</text>
+          </g>
+
+          <!-- Database Zone -->
+          <g class="node-group" data-node="db" onclick="inspectNode('db')">
+            <rect class="node-box" x="678" y="320" width="156" height="46" rx="8" fill="#1f1b13" stroke="#f59e0b" stroke-width="1.6"/>
+            <text x="756" y="340" text-anchor="middle" fill="#fcd34d" font-size="10.5" font-weight="700">🗄️ PostgreSQL DB</text>
+            <text x="756" y="355" text-anchor="middle" fill="#94a3b8" font-size="8.8">Core Microfinance DB</text>
+          </g>
+          <g class="node-group" data-node="pgaudit" onclick="inspectNode('pgaudit')">
+            <rect class="node-box" x="882" y="320" width="158" height="46" rx="8" fill="#131c31" stroke="#10b981" stroke-width="1.4"/>
+            <text x="961" y="340" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="700">🔍 pgAudit (DAM)</text>
+            <text x="961" y="355" text-anchor="middle" fill="#94a3b8" font-size="8.8">DB Activity Audit</text>
+          </g>
+
+          <!-- IPsec VPN Tunnel -->
+          <g class="node-group" data-node="vpn" onclick="inspectNode('vpn')">
+            <rect class="node-box" x="448" y="374" width="182" height="48" rx="24" fill="#0e2a47" stroke="#38bdf8" stroke-width="2"/>
+            <text x="539" y="395" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="700">🔒 IPsec VPN</text>
+            <text x="539" y="410" text-anchor="middle" fill="#7dd3fc" font-size="9" font-family="JetBrains Mono">Site-to-Site Encrypted</text>
+          </g>
+
+          <!-- Branch 2 Nodes -->
+          <g class="node-group" data-node="branch_fw" onclick="inspectNode('branch_fw')">
+            <rect class="node-box" x="64" y="468" width="128" height="54" rx="10" fill="#1e1b2e" stroke="#f97316" stroke-width="1.6"/>
+            <text x="128" y="491" text-anchor="middle" fill="#fdba74" font-size="10.5" font-weight="700">🧱 Branch Firewall</text>
+            <text x="128" y="507" text-anchor="middle" fill="#94a3b8" font-size="9">Branch 2 Edge</text>
+          </g>
+          <g class="node-group" data-node="branch_sw" onclick="inspectNode('branch_sw')">
+            <rect class="node-box" x="266" y="468" width="132" height="54" rx="10" fill="#0f2942" stroke="#06b6d4" stroke-width="1.6"/>
+            <text x="332" y="491" text-anchor="middle" fill="#67e8f9" font-size="10.5" font-weight="700">🔀 Branch Switch</text>
+            <text x="332" y="507" text-anchor="middle" fill="#94a3b8" font-size="9">Access Layer</text>
+          </g>
+          <g class="node-group" data-node="branch_users" onclick="inspectNode('branch_users')">
+            <rect class="node-box" x="474" y="468" width="190" height="54" rx="10" fill="#131c31" stroke="#38bdf8" stroke-width="1.4"/>
+            <text x="569" y="491" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-weight="700">💻 Branch 2 Users</text>
+            <text x="569" y="507" text-anchor="middle" fill="#94a3b8" font-size="9">Tellering & Loan Staff</text>
+          </g>
+          <g class="node-group" data-node="branch_mon" onclick="inspectNode('branch_mon')">
+            <rect class="node-box" x="756" y="476" width="136" height="46" rx="8" fill="#131c31" stroke="#06b6d4" stroke-width="1.2"/>
+            <text x="824" y="496" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="700">Zeek NDR</text>
+            <text x="824" y="511" text-anchor="middle" fill="#94a3b8" font-size="8.8">Branch Sensor</text>
+          </g>
+          <g class="node-group" data-node="branch_dlp" onclick="inspectNode('branch_dlp')">
+            <rect class="node-box" x="908" y="476" width="136" height="46" rx="8" fill="#131c31" stroke="#f59e0b" stroke-width="1.2"/>
+            <text x="976" y="496" text-anchor="middle" fill="#fcd34d" font-size="10" font-weight="700">DLP Endpoint</text>
+            <text x="976" y="511" text-anchor="middle" fill="#94a3b8" font-size="8.8">Branch Agent</text>
+          </g>
+
+          <!-- CUT-OFF / BLOCKED & ATTACK SOURCE OVERLAY BADGES -->
+          <g id="cutoffBadgesLayer"></g>
+        </svg>
+
+        <!-- Clickable Node Detail Card -->
+        <div id="nodeInspector" class="hidden absolute bottom-3 left-3 w-72 sm:w-80 bg-slate-900/95 backdrop-blur border border-cyan-500/60 rounded-xl p-3.5 shadow-2xl text-xs z-20">
+          <div class="flex items-start justify-between gap-2 mb-1.5">
+            <div>
+              <h3 id="inspTitle" class="font-bold text-white text-sm">Node</h3>
+              <span id="inspRole" class="text-[10px] font-mono text-cyan-400">Role</span>
+            </div>
+            <button onclick="closeInspector()" class="text-slate-400 hover:text-white text-lg leading-none px-1">&times;</button>
+          </div>
+          <p id="inspDesc" class="text-slate-300 text-[11px] mb-2.5 leading-relaxed"></p>
+          <div class="grid grid-cols-2 gap-2 font-mono text-[10px]">
+            <div class="bg-slate-800 rounded px-2 py-1.5">
+              <span class="text-slate-400 block">Status</span>
+              <span id="inspStatus" class="font-bold text-emerald-400">ONLINE</span>
+            </div>
+            <div class="bg-slate-800 rounded px-2 py-1.5">
+              <span class="text-slate-400 block">Blocked Events</span>
+              <span id="inspBlocked" class="font-bold text-cyan-300">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 4. BOTTOM SIEM & LIVE MONITORING PANEL                                -->
+    <!-- ===================================================================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- KPI Cards & Canvas Chart (5 cols) -->
+      <div class="lg:col-span-5 flex flex-col gap-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-soc-panel border border-soc-border rounded-xl p-3">
+            <div class="text-[11px] text-slate-400 font-medium">Blocked Attacks</div>
+            <div id="kpiBlocked" class="text-2xl font-mono font-bold text-cyan-400 mt-0.5">0</div>
+            <div class="text-[10px] text-slate-500">ទប់ស្កាត់បានជោគជ័យ</div>
+          </div>
+          <div class="bg-soc-panel border border-soc-border rounded-xl p-3">
+            <div class="text-[11px] text-slate-400 font-medium">Active Alerts</div>
+            <div id="kpiActive" class="text-2xl font-mono font-bold text-rose-400 mt-0.5">0</div>
+            <div class="text-[10px] text-slate-500">ការវាយប្រហារកំពុងកើត</div>
+          </div>
+          <div class="bg-soc-panel border border-soc-border rounded-xl p-3">
+            <div class="text-[11px] text-slate-400 font-medium">IPsec VPN Status</div>
+            <div id="kpiVpn" class="text-lg font-mono font-bold text-emerald-400 mt-1 flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> UP
+            </div>
+            <div class="text-[10px] text-slate-500 font-mono">HQ ↔ Branch 2</div>
+          </div>
+          <div class="bg-soc-panel border border-soc-border rounded-xl p-3">
+            <div class="text-[11px] text-slate-400 font-medium">Network Latency</div>
+            <div id="kpiHealth" class="text-2xl font-mono font-bold text-emerald-400 mt-0.5">14 ms</div>
+            <div class="w-full bg-slate-800 h-1.5 rounded-full mt-1.5 overflow-hidden">
+              <div id="kpiHealthBar" class="bg-emerald-400 h-full transition-all duration-300" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-soc-panel border border-soc-border rounded-xl p-3">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-semibold text-slate-200 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              Live Traffic & Threat Spike (Mbps)
+            </h3>
+            <span id="liveMbps" class="text-xs font-mono text-cyan-400 font-semibold">42 Mbps</span>
+          </div>
+          <div class="w-full h-36 relative">
+            <canvas id="trafficChart" class="w-full h-full rounded-lg bg-[#070c18] border border-slate-800"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scrolling Monospace SIEM Event Log Terminal (7 cols) -->
+      <div class="lg:col-span-7 bg-soc-panel border border-soc-border rounded-xl p-3 flex flex-col min-h-[280px] max-h-[340px]">
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
+          <h3 class="text-xs font-bold text-slate-100 font-mono flex items-center gap-2">
+            <span class="text-cyan-400">&gt;_</span> Live SIEM Event Log
+            <span class="text-[10px] font-normal text-slate-400">([TIME] [SEVERITY] SRC ➜ DST | PATH | ACTION)</span>
+          </h3>
+          <button onclick="clearLogs()" class="text-[10px] font-mono text-slate-300 hover:text-white px-2 py-1 rounded bg-slate-800 border border-slate-700">
+            Clear Log
+          </button>
+        </div>
+        <div id="logTerminal" class="flex-1 overflow-y-auto font-mono text-[11px] space-y-1.5 pr-1"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // STATE & METADATA
+    // =========================================================================
+    const state = {
+      status: 'NORMAL', // NORMAL | ATTACK | MITIGATED
+      activeAttackKey: null,
+      activeThreats: 0,
+      blockedCount: 0,
+      vpnUp: true,
+      health: 100,
+      currentMbps: 42,
+      nodeBlockedCounts: {},
+      cutoffs: new Set(),
+      attackTimer: null,
+    };
+
+    const nodeMeta = {
+      internet: { name: 'Internet / External', role: 'WAN / Potential Attacker', desc: 'External public network where customer traffic and cyber attacks originate.' },
+      isp1: { name: 'ISP 1 (Primary)', role: 'Internet Service Provider', desc: 'Primary fiber uplink into HQ FortiGate Firewall.' },
+      isp2: { name: 'ISP 2 (Backup)', role: 'Redundant ISP', desc: 'Secondary failover uplink for Microfinance HQ.' },
+      fortigate: { name: 'NGFW Firewall (FortiGate)', role: 'Perimeter Defense', desc: 'First line of defense: blocks malicious IPs, DDoS floods, and port scans.' },
+      core_switch: { name: 'Core L3 Switch', role: 'HQ Core Routing & SPAN', desc: 'Routes VLANs, DMZ, DB, and VPN; mirrors packets to SIEM sensors and isolates compromised ports.' },
+      snort: { name: 'Snort IDS/IPS', role: 'Intrusion Detection/Prevention', desc: 'Detects and blocks network-layer attacks in real time.' },
+      zeek: { name: 'Zeek NDR', role: 'Network Detection & Response', desc: 'Detects abnormal east-west behavior and lateral movement.' },
+      pam: { name: 'Teleport PAM', role: 'Privileged Access Management', desc: 'Controls admin access and terminates unauthorized DB sessions.' },
+      siem: { name: 'Security Dashboard / SIEM', role: 'Central Command Center', desc: 'Collects all security logs from HQ & Branch 2 for real-time visibility.' },
+      vlan_users: { name: 'User Networks (VLANs)', role: 'HR, Finance, Loan Officer, Mgmt', desc: 'Segmented internal staff workstations at HQ.' },
+      dlp: { name: 'DLP Agents (Endpoints)', role: 'Data Loss Prevention', desc: 'Stops unauthorized upload, USB copying, or exfiltration of customer data.' },
+      waf: { name: 'WAF (ModSecurity)', role: 'Web Application Firewall', desc: 'Protects DMZ Web Server from SQL Injection, XSS, and brute-force attacks.' },
+      web_server: { name: 'Web Server (DMZ)', role: 'Public Banking Portal', desc: 'Customer-facing web application isolated in the DMZ zone.' },
+      db: { name: 'PostgreSQL Database', role: 'Core Banking DB', desc: 'Stores customer accounts, loans, and financial transactions.' },
+      pgaudit: { name: 'pgAudit (DAM)', role: 'Database Activity Monitoring', desc: 'Records all SQL queries and suspicious database login attempts.' },
+      vpn: { name: 'IPsec VPN Tunnel', role: 'Site-to-Site Encrypted Link', desc: 'Connects HQ and Branch 2 securely. Can be isolated to stop cross-branch attacks.' },
+      branch_fw: { name: 'Branch Firewall', role: 'Branch 2 Perimeter', desc: 'Protects Branch 2 and terminates the IPsec VPN tunnel.' },
+      branch_sw: { name: 'Branch Switch', role: 'Branch 2 Access Layer', desc: 'Connects staff PCs at Branch 2.' },
+      branch_users: { name: 'Branch 2 Users', role: 'Tellering & Loan Staff', desc: 'Branch 2 employee endpoints.' },
+      branch_mon: { name: 'Zeek NDR (Branch)', role: 'Branch Network Sensor', desc: 'Monitors Branch 2 network traffic.' },
+      branch_dlp: { name: 'DLP Endpoint (Branch)', role: 'Branch Data Protection', desc: 'Prevents data leakage at Branch 2.' },
+    };
+
+    const nodeCoords = {
+      internet: { x: 540, y: 37 },
+      fortigate: { x: 539, y: 118 },
+      core_switch: { x: 539, y: 234 },
+      vlan_users: { x: 758, y: 150 },
+      waf: { x: 756, y: 247 },
+      dlp: { x: 956, y: 150 },
+      vpn: { x: 539, y: 398 },
+      db: { x: 756, y: 343 },
+      branch_fw: { x: 128, y: 495 },
+      branch_sw: { x: 332, y: 495 },
+      branch_users: { x: 569, y: 495 },
+    };
+
+    // Scenarios with explicit Source, Target, Path, BlockedAt, and Links split into active vs stopped
+    const scenarios = {
+      ddos: {
+        name: 'DDoS / Port Scan',
+        sourceNode: 'internet',
+        sourceLabel: 'Attacker (Internet)',
+        sourceIp: '185.220.101.44 (External WAN)',
+        targetLabel: 'NGFW Firewall (FortiGate)',
+        pathText: 'Internet ➜ ISP 1 ➜ NGFW FortiGate',
+        linksBeforeBlock: ['link-attacker-isp1', 'link-isp1-fg'],
+        linksAfterBlock: ['link-fg-core'],
+        attackNodes: ['internet', 'isp1', 'fortigate'],
+        blockNode: 'fortigate',
+        blockDeviceName: 'NGFW Firewall (FortiGate) + Snort IPS',
+        blockAction: 'IP 185.220.101.44 Blacklisted & SYN Flood Dropped',
+        logSrc: '185.220.101.44 (Internet)',
+        logDst: 'HQ WAN (ISP 1 ➜ FortiGate)',
+        severity: 'CRITICAL',
+      },
+      sqli: {
+        name: 'SQL Injection',
+        sourceNode: 'internet',
+        sourceLabel: 'Attacker (Internet)',
+        sourceIp: '91.134.18.22 (External Web Client)',
+        targetLabel: 'Web Server (DMZ Zone)',
+        pathText: 'Internet ➜ ISP 2 ➜ FortiGate ➜ Core L3 Switch ➜ WAF ➜ Web Server',
+        linksBeforeBlock: ['link-attacker-isp2', 'link-isp2-fg', 'link-fg-core', 'link-core-waf'],
+        linksAfterBlock: ['link-waf-web'],
+        attackNodes: ['internet', 'isp2', 'fortigate', 'core_switch', 'waf'],
+        blockNode: 'waf',
+        blockDeviceName: 'WAF (ModSecurity)',
+        blockAction: 'HTTP 403 Forbidden — SQLi Payload Blocked Before Web Server',
+        logSrc: '91.134.18.22 (Internet)',
+        logDst: 'DMZ Web Server (172.16.10.20)',
+        severity: 'CRITICAL',
+      },
+      branch_db: {
+        name: 'Branch 2 DB Intrusion',
+        sourceNode: 'branch_users',
+        sourceLabel: 'Branch 2 User PC',
+        sourceIp: '10.20.1.45 (Branch 2 Teller PC)',
+        targetLabel: 'PostgreSQL DB (HQ Database Zone)',
+        pathText: 'Branch 2 User ➜ Branch Switch ➜ Branch FW ➜ IPsec VPN ➜ HQ Core L3 Switch ➜ PostgreSQL DB',
+        linksBeforeBlock: ['link-bsw-buser', 'link-bfw-bsw', 'link-vpn-bfw'],
+        linksAfterBlock: ['link-core-vpn', 'link-core-db'],
+        attackNodes: ['branch_users', 'branch_sw', 'branch_fw', 'vpn'],
+        blockNode: 'vpn',
+        blockDeviceName: 'IPsec VPN + Teleport PAM',
+        blockAction: 'IPsec VPN Tunnel Isolated & Unauthorized DB Session Killed',
+        logSrc: '10.20.1.45 (Branch 2 PC)',
+        logDst: 'HQ PostgreSQL DB (10.10.50.10)',
+        severity: 'CRITICAL',
+      },
+      dlp: {
+        name: 'DLP Data Leak',
+        sourceNode: 'vlan_users',
+        sourceLabel: 'Loan Officer PC (HQ VLAN)',
+        sourceIp: '10.10.30.18 (VLAN Loan Officer)',
+        targetLabel: 'External Internet (Upload)',
+        pathText: 'User VLAN (Loan Officer) ➜ DLP Agent ➜ Core L3 Switch ➜ Internet',
+        linksBeforeBlock: ['link-vlan-dlp'],
+        linksAfterBlock: ['link-dlp-internet'],
+        attackNodes: ['vlan_users', 'dlp'],
+        blockNode: 'dlp',
+        blockDeviceName: 'DLP Agent (Endpoint)',
+        blockAction: 'Upload of customers_data.csv Blocked & Endpoint Quarantined',
+        logSrc: '10.10.30.18 (VLAN Loan Officer)',
+        logDst: 'External Cloud (Internet)',
+        severity: 'WARN',
+      }
+    };
+
+    // =========================================================================
+    // BANNER, KPI & LOG HELPERS
+    // =========================================================================
+    function addLog(severity, message) {
+      const term = document.getElementById('logTerminal');
+      const ts = new Date().toTimeString().split(' ')[0];
+      const badgeStyles = {
+        INFO: 'bg-slate-700 text-slate-200 border-slate-600',
+        WARN: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+        CRITICAL: 'bg-rose-500/20 text-rose-300 border-rose-500/50',
+        BLOCKED: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50',
+      };
+      const row = document.createElement('div');
+      row.className = 'flex items-start gap-2 border-b border-slate-800/70 pb-1.5 leading-snug';
+      row.innerHTML = `
+        <span class="text-slate-500 shrink-0">[${ts}]</span>
+        <span class="px-1.5 rounded border text-[9.5px] font-bold shrink-0 ${badgeStyles[severity] || badgeStyles.INFO}">[${severity}]</span>
+        <span class="text-slate-200 break-words">${message}</span>
+      `;
+      term.appendChild(row);
+      term.scrollTop = term.scrollHeight;
+      if (term.children.length > 70) term.removeChild(term.firstChild);
+    }
+
+    function clearLogs() {
+      document.getElementById('logTerminal').innerHTML = '';
+      addLog('INFO', 'SIEM Log cleared. Real-time monitoring continues.');
+    }
+
+    function updateKPIs() {
+      document.getElementById('kpiBlocked').textContent = state.blockedCount;
+      document.getElementById('kpiActive').textContent = state.activeThreats;
+
+      const vpnEl = document.getElementById('kpiVpn');
+      if (state.vpnUp) {
+        vpnEl.className = 'text-lg font-mono font-bold text-emerald-400 mt-1 flex items-center gap-1.5';
+        vpnEl.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> UP';
+      } else {
+        vpnEl.className = 'text-lg font-mono font-bold text-rose-400 mt-1 flex items-center gap-1.5';
+        vpnEl.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse"></span> ISOLATED';
+      }
+
+      const hEl = document.getElementById('kpiHealth');
+      const hBar = document.getElementById('kpiHealthBar');
+      const latencyMs = state.status === 'ATTACK' ? Math.round(140 + (100 - state.health) * 2.2) : (state.status === 'MITIGATED' ? 24 : 14);
+      hEl.textContent = `${latencyMs} ms`;
+      hBar.style.width = `${state.health}%`;
+      if (state.health >= 85) {
+        hEl.className = 'text-2xl font-mono font-bold text-emerald-400 mt-0.5';
+        hBar.className = 'bg-emerald-400 h-full transition-all duration-300';
+      } else if (state.health >= 60) {
+        hEl.className = 'text-2xl font-mono font-bold text-amber-400 mt-0.5';
+        hBar.className = 'bg-amber-400 h-full transition-all duration-300';
+      } else {
+        hEl.className = 'text-2xl font-mono font-bold text-rose-400 mt-0.5';
+        hBar.className = 'bg-rose-500 h-full transition-all duration-300';
+      }
+    }
+
+    function setGlobalStatus(mode) {
+      state.status = mode;
+      const badge = document.getElementById('globalStatusBadge');
+      const dot = document.getElementById('globalStatusDot');
+      const text = document.getElementById('globalStatusText');
+      badge.classList.remove('pulse-red');
+
+      if (mode === 'NORMAL') {
+        badge.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/40';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]';
+        text.textContent = 'NORMAL';
+      } else if (mode === 'ATTACK') {
+        badge.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/60 pulse-red';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping';
+        text.textContent = 'UNDER ATTACK';
+      } else {
+        badge.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/50';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#06b6d4]';
+        text.textContent = 'MITIGATED';
+      }
+    }
+
+    function updateBannerNormal() {
+      document.getElementById('bannerBoxSource').className = 'rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 flex flex-col justify-between transition-all';
+      document.getElementById('bannerSourceBadge').textContent = 'STANDBY';
+      document.getElementById('bannerSourceBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
+      document.getElementById('bannerSourceText').textContent = 'មិនទាន់មានការវាយប្រហារ';
+      document.getElementById('bannerSourceIp').textContent = 'SRC IP / Device: —';
+
+      document.getElementById('bannerBoxTarget').className = 'rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 flex flex-col justify-between transition-all';
+      document.getElementById('bannerPathBadge').textContent = 'NORMAL';
+      document.getElementById('bannerPathBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
+      document.getElementById('bannerTargetText').textContent = 'ប្រព័ន្ធដំណើរការធម្មតា';
+      document.getElementById('bannerPathSteps').textContent = 'HQ ↔ IPsec VPN ↔ Branch 2';
+
+      document.getElementById('bannerBoxDefend').className = 'rounded-xl border border-slate-700/80 bg-slate-900/90 p-3 flex flex-col justify-between transition-all';
+      document.getElementById('bannerDefendBadge').textContent = 'PROTECTED';
+      document.getElementById('bannerDefendBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/40';
+      document.getElementById('bannerDefendDevice').textContent = 'ឧបករណ៍សុវត្ថិភាពទាំងអស់កំពុងយាមកាម';
+      document.getElementById('bannerDefendDevice').className = 'text-sm font-semibold text-emerald-300';
+      document.getElementById('bannerDefendAction').textContent = 'ACTION: Ready (IPS / WAF / DLP / PAM)';
+    }
+
+    // =========================================================================
+    // TOPOLOGY ANIMATION, ATTACK & DEFEND
+    // =========================================================================
+    function clearVisuals() {
+      document.querySelectorAll('#linksLayer path').forEach(p => {
+        p.removeAttribute('marker-end');
+        if (p.id.includes('mon') || p.id === 'link-dlp-internet') {
+          p.setAttribute('class', 'line-telemetry');
+        } else {
+          p.setAttribute('class', 'line-normal');
+        }
+      });
+      document.querySelectorAll('.node-group').forEach(g => g.classList.remove('node-attack', 'node-blocked'));
+      document.getElementById('packetsLayer').innerHTML = '';
+      document.getElementById('cutoffBadgesLayer').innerHTML = '';
+    }
+
+    function renderSourceBadge(nodeId) {
+      const c = nodeCoords[nodeId];
+      if (!c) return;
+      const layer = document.getElementById('cutoffBadgesLayer');
+      const existing = document.getElementById('source-badge');
+      if (existing) existing.remove();
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('id', 'source-badge');
+      const yOffset = nodeId === 'internet' ? 42 : -40;
+      g.innerHTML = `
+        <rect x="${c.x - 62}" y="${c.y + yOffset}" width="124" height="22" rx="11" fill="#7f1d1d" stroke="#ef4444" stroke-width="1.8" filter="url(#glowRed)"/>
+        <text x="${c.x}" y="${c.y + yOffset + 14.5}" text-anchor="middle" fill="#fecaca" font-size="9.5" font-weight="700" font-family="JetBrains Mono">⚠️ ATTACK SOURCE</text>
+      `;
+      layer.appendChild(g);
+    }
+
+    function renderBlockedBadge(nodeId) {
+      const c = nodeCoords[nodeId];
+      if (!c) return;
+      const layer = document.getElementById('cutoffBadgesLayer');
+      const existing = document.getElementById(`badge-${nodeId}`);
+      if (existing) existing.remove();
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('id', `badge-${nodeId}`);
+      g.innerHTML = `
+        <rect x="${c.x - 46}" y="${c.y - 38}" width="92" height="22" rx="11" fill="#083344" stroke="#06b6d4" stroke-width="1.8" filter="url(#glowCyan)"/>
+        <text x="${c.x}" y="${c.y - 23}" text-anchor="middle" fill="#67e8f9" font-size="9.5" font-weight="700" font-family="JetBrains Mono">🛡️ BLOCKED</text>
+      `;
+      layer.appendChild(g);
+    }
+
+    function spawnAttackPackets(linkIds) {
+      const layer = document.getElementById('packetsLayer');
+      layer.innerHTML = '';
+      linkIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('r', '5.5');
+        dot.setAttribute('fill', '#ef4444');
+        dot.setAttribute('filter', 'url(#glowRed)');
+        const anim = document.createElementNS('http://www.w3.org/2000/svg', 'animateMotion');
+        anim.setAttribute('dur', '0.85s');
+        anim.setAttribute('repeatCount', 'indefinite');
+        anim.setAttribute('path', el.getAttribute('d'));
+        dot.appendChild(anim);
+        layer.appendChild(dot);
+      });
+    }
+
+    function triggerAttack(key) {
+      clearTimeout(state.attackTimer);
+      clearVisuals();
+      const s = scenarios[key];
+      if (!s) return;
+
+      state.activeAttackKey = key;
+      state.activeThreats = 1;
+      state.health = Math.max(40, state.health - 30);
+      state.currentMbps = key === 'ddos' ? 190 : 120;
+      setGlobalStatus('ATTACK');
+      updateKPIs();
+
+      // Update 3-Box Banner (ATTACKING state)
+      document.getElementById('bannerBoxSource').className = 'rounded-xl border border-rose-500/70 bg-rose-950/40 p-3 flex flex-col justify-between pulse-red transition-all';
+      document.getElementById('bannerSourceBadge').textContent = 'ATTACKER';
+      document.getElementById('bannerSourceBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-rose-600 text-white font-bold';
+      document.getElementById('bannerSourceText').textContent = s.sourceLabel;
+      document.getElementById('bannerSourceIp').textContent = `SRC: ${s.sourceIp}`;
+
+      // Highlight SVG attack path with directional arrowheads
+      const allAttackLinks = [...s.linksBeforeBlock, ...s.linksAfterBlock];
+      allAttackLinks.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.setAttribute('class', 'line-attack');
+          el.setAttribute('marker-end', 'url(#arrowRed)');
+        }
+      });
+      s.attackNodes.forEach(n => {
+        const g = document.querySelector(`.node-group[data-node="${n}"]`);
+        if (g) g.classList.add('node-attack');
+      });
+      renderSourceBadge(s.sourceNode);
+      spawnAttackPackets(s.linksBeforeBlock);
+
+      addLog(s.severity, `SRC ${s.logSrc} ➜ DST ${s.logDst} | PATH: ${s.pathText} | ACTION: DETECTED (${s.name})`);
+
+      if (document.getElementById('autoDefendToggle').checked) {
+        state.attackTimer = setTimeout(() => {
+          applyBlock(s.blockNode, s.blockDeviceName, s.blockAction, s);
+        }, 2000);
+      }
+    }
+
+    function applyBlock(nodeId, deviceName, actionText, scenarioObj = null) {
+      clearTimeout(state.attackTimer);
+      state.blockedCount += 1;
+      state.activeThreats = 0;
+      state.nodeBlockedCounts[nodeId] = (state.nodeBlockedCounts[nodeId] || 0) + 1;
+      state.cutoffs.add(nodeId);
+
+      if (nodeId === 'vpn') state.vpnUp = false;
+
+      // Remove attack pulses on nodes
+      document.querySelectorAll('.node-group').forEach(g => g.classList.remove('node-attack'));
+
+      // Stop red line from progressing past the blocking node!
+      if (scenarioObj) {
+        scenarioObj.linksBeforeBlock.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.setAttribute('class', 'line-attack');
+            el.setAttribute('marker-end', 'url(#arrowRed)');
+          }
+        });
+        scenarioObj.linksAfterBlock.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.setAttribute('class', 'line-stopped');
+            el.removeAttribute('marker-end');
+          }
+        });
+        spawnAttackPackets(scenarioObj.linksBeforeBlock);
+      } else {
+        document.querySelectorAll('#linksLayer path.line-attack').forEach(p => {
+          p.setAttribute('class', 'line-stopped');
+          p.removeAttribute('marker-end');
+        });
+        document.getElementById('packetsLayer').innerHTML = '';
+      }
+
+      // Glowing shield badge right on the blocking node
+      const targetGroup = document.querySelector(`.node-group[data-node="${nodeId}"]`);
+      if (targetGroup) targetGroup.classList.add('node-blocked');
+      renderBlockedBadge(nodeId);
+
+      state.health = Math.min(100, Math.max(90, state.health + 26));
+      state.currentMbps = 46;
+      setGlobalStatus('MITIGATED');
+      updateKPIs();
+
+      // Update Banner Box 3 (BLOCKED state)
+      document.getElementById('bannerBoxSource').classList.remove('pulse-red');
+      document.getElementById('bannerBoxDefend').className = 'rounded-xl border border-cyan-500/80 bg-cyan-950/40 p-3 flex flex-col justify-between transition-all shadow-[0_0_20px_rgba(6,182,212,0.2)]';
+      document.getElementById('bannerDefendBadge').textContent = 'BLOCKED';
+      document.getElementById('bannerDefendBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/25 text-cyan-200 border border-cyan-400/60 font-bold';
+      document.getElementById('bannerDefendDevice').textContent = `🛡️ ${deviceName}`;
+      document.getElementById('bannerDefendDevice').className = 'text-sm font-bold text-cyan-300';
+      document.getElementById('bannerDefendAction').textContent = `ACTION: ${actionText}`;
+
+      const logSrc = scenarioObj ? scenarioObj.logSrc : 'Active Threat';
+      const logDst = scenarioObj ? scenarioObj.logDst : 'HQ Network';
+      const logPath = scenarioObj ? scenarioObj.pathText : deviceName;
+      addLog('BLOCKED', `SRC ${logSrc} ➜ DST ${logDst} | PATH: ${logPath} | ACTION: BLOCKED BY ${deviceName}`);
+    }
+
+    function manualDefend(target) {
+      const map = {
+        fortigate: { node: 'fortigate', name: 'NGFW Firewall (FortiGate)', action: 'Manual IP Block & Packet Drop' },
+        core_switch: { node: 'core_switch', name: 'Core L3 Switch', action: 'Manual VLAN / Port Isolation' },
+        vpn: { node: 'vpn', name: 'IPsec VPN Tunnel', action: 'Manual HQ ↔ Branch 2 Tunnel Cut-off' },
+        pam: { node: 'db', name: 'Teleport PAM (DB)', action: 'Manual Unauthorized DB Session Killed' },
+      };
+      const item = map[target];
+      const s = state.activeAttackKey ? scenarios[state.activeAttackKey] : null;
+      if (item) applyBlock(item.node, item.name, item.action, s);
+    }
+
+    function resetNetwork() {
+      clearTimeout(state.attackTimer);
+      state.activeAttackKey = null;
+      state.activeThreats = 0;
+      state.vpnUp = true;
+      state.health = 100;
+      state.currentMbps = 42;
+      state.cutoffs.clear();
+      clearVisuals();
+      updateBannerNormal();
+      setGlobalStatus('NORMAL');
+      updateKPIs();
+      addLog('INFO', 'SOC Admin reset network. All links, IPsec VPN, and VLANs restored to NORMAL.');
+    }
+
+    // =========================================================================
+    // NODE INSPECTOR
+    // =========================================================================
+    function inspectNode(nodeId) {
+      const info = nodeMeta[nodeId];
+      if (!info) return;
+      document.getElementById('inspTitle').textContent = info.name;
+      document.getElementById('inspRole').textContent = info.role;
+      document.getElementById('inspDesc').textContent = info.desc;
+      document.getElementById('inspBlocked').textContent = state.nodeBlockedCounts[nodeId] || 0;
+
+      const st = document.getElementById('inspStatus');
+      if (nodeId === 'vpn' && !state.vpnUp) {
+        st.textContent = 'ISOLATED';
+        st.className = 'font-bold text-rose-400';
+      } else if (state.cutoffs.has(nodeId)) {
+        st.textContent = 'BLOCKING';
+        st.className = 'font-bold text-cyan-300';
+      } else {
+        st.textContent = 'ONLINE';
+        st.className = 'font-bold text-emerald-400';
+      }
+      document.getElementById('nodeInspector').classList.remove('hidden');
+    }
+
+    function closeInspector() {
+      document.getElementById('nodeInspector').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // LIVE HTML5 CANVAS TRAFFIC CHART
+    // =========================================================================
+    const trafficData = new Array(36).fill(38);
+    const canvas = document.getElementById('trafficChart');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+    }
+
+    function drawChart() {
+      const w = canvas.parentElement.getBoundingClientRect().width;
+      const h = canvas.parentElement.getBoundingClientRect().height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.7)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      const maxVal = 210;
+      const step = w / (trafficData.length - 1);
+      const isAttack = state.status === 'ATTACK';
+      const strokeColor = isAttack ? '#ef4444' : '#10b981';
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, isAttack ? 'rgba(239, 68, 68, 0.45)' : 'rgba(16, 185, 129, 0.3)');
+      grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+
+      ctx.beginPath();
+      trafficData.forEach((v, i) => {
+        const x = i * step;
+        const y = h - (v / maxVal) * (h - 14) - 6;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    function tickTraffic() {
+      let val = state.currentMbps + (Math.random() * 14 - 7);
+      if (state.status === 'ATTACK') val += Math.random() * 25;
+      val = Math.max(18, Math.min(205, Math.round(val)));
+      trafficData.push(val);
+      trafficData.shift();
+
+      const el = document.getElementById('liveMbps');
+      el.textContent = `${val} Mbps`;
+      el.className = state.status === 'ATTACK'
+        ? 'text-xs font-mono text-rose-400 font-bold'
+        : 'text-xs font-mono text-emerald-400 font-semibold';
+      drawChart();
+    }
+
+    // INIT
+    window.addEventListener('resize', () => { resizeCanvas(); drawChart(); });
+    window.addEventListener('load', () => {
+      resizeCanvas();
+      drawChart();
+      setInterval(tickTraffic, 900);
+      addLog('INFO', 'Microfinance SOC Monitor initialized (HQ + Branch 2).');
+      addLog('INFO', 'IPsec VPN Tunnel UP (HQ ↔ Branch 2). Snort, Zeek, WAF, DLP, PAM active.');
+    });
+  </script>
+</body>
+</html>
